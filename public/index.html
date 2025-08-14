@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>Typomancer (Online Leaderboard)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Noto+Sans+Thai:wght@400&display=swap" rel="stylesheet">
+    <style>
+        /* Your CSS styles remain here */
+        body { background-color: #1a1a2e; color: #e0e0e0; font-family: 'Noto Sans Thai', sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; text-align: center; }
+        #main-container { display: flex; align-items: flex-start; gap: 20px; }
+        #game-container { width: 800px; height: 600px; background: rgba(23, 23, 39, 0.8); border: 2px solid #a486f2; border-radius: 15px; box-shadow: 0 0 25px rgba(164, 134, 242, 0.5); padding: 20px; display: flex; flex-direction: column; justify-content: space-between; }
+        #leaderboard-container { width: 300px; background: rgba(23, 23, 39, 0.8); border: 2px solid #fca311; padding: 20px; border-radius: 15px; }
+        #leaderboard-container h2 { font-family: 'Cinzel', serif; color: #fca311; margin-top: 0; }
+        #leaderboard-list { list-style: none; padding: 0; }
+        #leaderboard-list li { background: rgba(255,255,255,0.05); margin-bottom: 8px; padding: 8px; border-radius: 5px; display: flex; justify-content: space-between; font-size: 1.1em; }
+        #monster-area { height: 250px; display: flex; flex-direction: column; align-items: center; }
+        #monster-image { max-height: 200px; border-radius: 10px; margin-bottom: 10px; }
+        #monster-name { font-family: 'Cinzel', serif; font-size: 2em; color: #fca311; text-shadow: 0 0 10px #fca311; }
+        #word-to-type { font-size: 2.5em; letter-spacing: 5px; font-weight: bold; color: #ffffff; text-shadow: 0 0 15px #00e5ff; height: 60px; }
+        #player-input { width: 80%; padding: 15px; font-size: 1.5em; text-align: center; background-color: rgba(255, 255, 255, 0.1); border: 2px solid #a486f2; border-radius: 10px; color: #ffffff; outline: none; margin: auto;}
+        #game-stats { display: flex; justify-content: space-around; font-size: 1.2em; }
+        #start-button { padding: 20px 40px; font-size: 2em; font-family: 'Cinzel', serif; color: #1a1a2e; background-color: #fca311; border: none; border-radius: 10px; cursor: pointer; }
+        .correct { color: #00ff7f; }
+        .incorrect { color: #ff4141; }
+    </style>
+</head>
+<body>
+
+    <div id="main-container">
+        <div id="game-container">
+            <div id="game-stats">
+                <div>คะแนน: <span id="score">0</span></div>
+                <div>เวลา: <span id="timer">0</span></div>
+            </div>
+            <div id="monster-area">
+                <img id="monster-image" src="https://i.imgur.com/placeholder.png" alt="Monster">
+                <h2 id="monster-name">รอการอัญเชิญ...</h2>
+            </div>
+            <div id="word-to-type"></div>
+            <input type="text" id="player-input" placeholder="พิมพ์คาถาที่นี่..." autocomplete="off" disabled>
+            <div id="start-screen">
+                <button id="start-button">เริ่มเกม</button>
+            </div>
+        </div>
+    
+        <div id="leaderboard-container">
+            <h2>🏆 Leaderboard 🏆</h2>
+            <ul id="leaderboard-list">
+                <li>กำลังโหลด...</li>
+            </ul>
+        </div>
+    </div>
+
+
+    <script src="https://www.gstatic.com/firebasejs/9.6.7/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.7/firebase-firestore-compat.js"></script>
+    
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script>
+        
+        // Your firebaseConfig should be placed here
+        const firebaseConfig = {
+          apiKey: "AIzaSyBUBIEQLU2OHw_1ataX1di6V86s0qPsr_E",
+          authDomain: "typomancer-game.firebaseapp.com",
+          projectId: "typomancer-game",
+          storageBucket: "typomancer-game.appspot.com",
+          messagingSenderId: "988104502180",
+          appId: "1:988104502180:web:62dd3b80869a131b39ef31"
+        };
+    
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        
+        // ในไฟล์ Typomancer.html ส่วนของ <script>
+
+// ... โค้ด Firebase และตัวแปรอื่นๆ ...
+
+// 1. เชื่อมต่อกับเซิร์ฟเวอร์ Socket.IO
+    const socket = io("http://localhost:3000"); // เชื่อมต่อไปยังเซิร์ฟเวอร์ที่เราสร้าง
+    let myRoom = '';
+
+// 2. จัดการ Event ต่างๆ ที่ได้รับจากเซิร์ฟเวอร์
+    socket.on('waiting', (message) => {
+  monsterName.textContent = message;
+});
+
+    socket.on('gameStart', (players) => {
+  // เมื่อเกมเริ่ม
+    playerInput.disabled = false;
+    playerInput.focus();
+    myRoom = `room-${players.p1}-${players.p2}`; // เก็บชื่อห้องไว้
+    });
+
+    socket.on('newWord', (word) => {
+  // เมื่อได้รับคำใหม่จากเซิร์ฟเวอร์
+    currentWord = word;
+    wordToType.innerHTML = currentWord.split('').map(char => `<span>${char}</span>`).join('');
+    playerInput.value = '';
+    monsterName.textContent = "พิมพ์ให้เร็วที่สุด!";
+    });
+
+    socket.on('opponentFinished', () => {
+    // เมื่อคู่แข่งพิมพ์เสร็จก่อน
+        alert("คู่แข่งของคุณชนะในรอบนี้!");
+    });
+
+
+// 3. แก้ไขฟังก์ชัน checkInput()
+    function checkInput() {
+    const typedText = playerInput.value;
+  // ... โค้ดตรวจสอบการพิมพ์เหมือนเดิม ...
+
+    if (isCorrect) {
+        score += currentWord.length;
+        scoreDisplay.textContent = score;
+
+    // เมื่อพิมพ์ถูกทั้งหมด ให้ส่งสัญญาณบอกเซิร์ฟเวอร์แทนการเริ่มรอบใหม่เอง
+        socket.emit('wordTyped', { room: myRoom });
+    }
+    }
+
+// หมายเหตุ: คุณจะต้องลบหรือแก้ไขฟังก์ชันเดิมๆ เช่น startGame(), newRound()
+// เพราะตอนนี้เซิร์ฟเวอร์จะเป็นคนควบคุมเกมทั้งหมด
+        
+        // --- The rest of your game logic goes here ---
+        const monsterDatabase = [
+             { 
+                name: "Golem of the Depths",
+                imageUrl: "https://i.imgur.com/9vjYq5D.png",
+                words: ["geokinesis", "crystalize", "earthen", "rupture"] 
+            },
+            { 
+                name: "Void Serpent",
+                imageUrl: "https://i.imgur.com/r62K2f1.png",
+                words: ["ethereal", "constrict", "nebula", "gravity"]
+            },
+            {
+                name: "Blazing Phoenix",
+                imageUrl: "https://i.imgur.com/YdKSRR7.png",
+                words: ["incinerate", "wildfire", "rebirth", "solstice"]
+            }
+        ];
+        const scoreDisplay = document.getElementById('score');
+        const timerDisplay = document.getElementById('timer');
+        const monsterImage = document.getElementById('monster-image');
+        const monsterName = document.getElementById('monster-name');
+        const wordToType = document.getElementById('word-to-type');
+        const playerInput = document.getElementById('player-input');
+        const startButton = document.getElementById('start-button');
+        const leaderboardList = document.getElementById('leaderboard-list');
+    
+        let score = 0, timer, timeLeft = 10, currentWord = '', isPlaying = false;
+    
+        function startGame() { isPlaying = true; startButton.style.display = 'none'; playerInput.disabled = false; score = 0; scoreDisplay.textContent = score; newRound(); }
+        
+        function newRound() {
+            playerInput.value = '';
+            clearInterval(timer);
+            timeLeft = 10;
+            timerDisplay.textContent = timeLeft;
+    
+            const randomMonster = monsterDatabase[Math.floor(Math.random() * monsterDatabase.length)];
+            currentWord = randomMonster.words[Math.floor(Math.random() * randomMonster.words.length)];
+    
+            monsterImage.src = randomMonster.imageUrl;
+            monsterName.textContent = randomMonster.name;
+            wordToType.innerHTML = currentWord.split('').map(char => `<span>${char}</span>`).join('');
+            
+            playerInput.focus();
+            timer = setInterval(updateTimer, 1000);
+        }
+
+        function updateTimer() {
+            timeLeft--;
+            timerDisplay.textContent = timeLeft;
+            if (timeLeft === 0) {
+                gameOver();
+            }
+        }
+    
+        function checkInput() {
+            const typedText = playerInput.value;
+            const wordChars = wordToType.querySelectorAll('span');
+    
+            let isCorrect = true;
+            wordChars.forEach((charSpan, index) => {
+                if (typedText[index] == null) {
+                    charSpan.className = '';
+                    isCorrect = false;
+                } else if (typedText[index] === charSpan.textContent) {
+                    charSpan.className = 'correct';
+                } else {
+                    charSpan.className = 'incorrect';
+                    isCorrect = false;
+                }
+            });
+    
+            if (isCorrect) {
+                score += currentWord.length;
+                scoreDisplay.textContent = score;
+                setTimeout(newRound, 500);
+            }
+        }
+    
+        async function gameOver() {
+            isPlaying = false;
+            clearInterval(timer);
+            monsterName.textContent = "จบเกม!";
+            wordToType.textContent = `คะแนนสุดท้าย: ${score}`;
+            playerInput.disabled = true;
+    
+            if (score > 0) {
+                const playerName = prompt("สุดยอด! ใส่ชื่อของคุณเพื่อบันทึกลง Leaderboard:", "Player");
+                if (playerName) {
+                    await saveScore(playerName, score);
+                }
+            }
+            
+            startButton.style.display = 'block';
+            startButton.textContent = 'เล่นอีกครั้ง';
+            await displayLeaderboard();
+        }
+    
+        async function saveScore(name, scoreValue) {
+            try {
+                await db.collection("leaderboard").add({
+                    name: name,
+                    score: scoreValue,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                console.log("บันทึกคะแนนสำเร็จ!");
+            } catch (error) {
+                console.error("เกิดข้อผิดพลาดในการบันทึก: ", error);
+            }
+        }
+    
+        async function displayLeaderboard() {
+            leaderboardList.innerHTML = '<li>กำลังโหลด...</li>';
+            try {
+                const snapshot = await db.collection("leaderboard")
+                                         .orderBy("score", "desc")
+                                         .limit(10)
+                                         .get();
+                
+                leaderboardList.innerHTML = '';
+                if (snapshot.empty) {
+                    leaderboardList.innerHTML = '<li>ยังไม่มีข้อมูล</li>';
+                    return;
+                }
+    
+                let rank = 1;
+                snapshot.forEach(doc => {
+                    const data = doc.data();
+                    const li = document.createElement('li');
+                    li.innerHTML = `<span>#${rank} ${data.name}</span><span>${data.score}</span>`;
+                    leaderboardList.appendChild(li);
+                    rank++;
+                });
+    
+            } catch (error) {
+                console.error("เกิดข้อผิดพลาดในการดึงข้อมูล: ", error);
+                leaderboardList.innerHTML = '<li>เกิดข้อผิดพลาด</li>';
+            }
+        }
+    
+        startButton.addEventListener('click', startGame);
+        playerInput.addEventListener('input', checkInput);
+    
+        displayLeaderboard();
+    
+    </script>
+
+</body>
+</html>
